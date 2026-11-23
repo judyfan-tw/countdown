@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="課堂用的倒數計時器，可設定時分秒、切換背景顏色與結束音效。">
+<meta name="description" content="課堂用的倒數計時器與碼錶，可設定時分秒、切換背景顏色與結束音效。">
 <title>課堂倒數計時器</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -49,6 +49,17 @@ body { background: var(--bg); color: var(--ink); font-family: var(--f-ui); }
 .wrap { width: min(100%, 1240px); display: flex; flex-direction: column; align-items: center; }
 body.fs .wrap { width: min(100%, 1800px); }
 body.fs .app { justify-content: center; }
+
+/* 模式切換 */
+.seg { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: clamp(12px, 2.4vh, 22px); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
+.seg-btn { min-width: 104px; font: 700 15px/1 var(--f-ui); color: var(--muted); background: transparent; border: 0; border-radius: 7px; padding: 11px 22px; cursor: pointer; transition: background-color .15s, color .15s; }
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.on { background: var(--go); color: #FFFFFF; }
+.seg-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--go-ring); }
+body.mode-up #presets, body.mode-up #tunes, body.mode-up .arw, body.mode-up .colgap { display: none; }
+body.mode-up .num { cursor: default !important; background: transparent !important; }
+body.mode-up .fill { transition: background-color .3s; }
+body.mode-up .only-down, body:not(.mode-up) .only-up { display: none; }
 
 /* 標題 */
 .label {
@@ -150,6 +161,10 @@ body.fs .credit { display: none; }
 <body>
 <div class="app">
   <div class="wrap">
+    <div class="seg" role="tablist" aria-label="計時模式">
+      <button class="seg-btn on" data-mode="down" role="tab" aria-selected="true">倒計時</button>
+      <button class="seg-btn" data-mode="up" role="tab" aria-selected="false">正計時</button>
+    </div>
     <input class="label" id="label" value="倒數計時器" placeholder="輸入標題" aria-label="標題（點一下可修改）" maxlength="40">
     <div class="track" aria-hidden="true"><div class="fill" id="fill"></div></div>
 
@@ -214,7 +229,7 @@ body.fs .credit { display: none; }
       </div>
     </div>
     <div class="hint">
-      點數字直接輸入，或用 ▲▼、滑鼠滾輪調整　<kbd>Enter</kbd>／<kbd>空白</kbd> 開始暫停　<kbd>R</kbd> 重設　<kbd>F</kbd> 全螢幕　<kbd>Esc</kbd> 停止音效
+      <span class="only-down">點數字直接輸入，或用 ▲▼、滑鼠滾輪調整　</span><kbd>Enter</kbd>／<kbd>空白</kbd> 開始暫停　<kbd>R</kbd> 重設　<kbd>F</kbd> 全螢幕　<kbd>T</kbd> 切換倒計時／正計時<span class="only-down">　<kbd>Esc</kbd> 停止音效</span>
     </div>
     <footer class="credit">Designed by <a href="https://www.facebook.com/judymeet" target="_blank" rel="noopener noreferrer">Judy Fan</a></footer>
   </div>
@@ -228,12 +243,22 @@ body.fs .credit { display: none; }
   const MAX = [99, 59, 59];
   const MAX_SEC = 99 * 3600 + 59 * 60 + 59;
   let total = 300000, remaining = 300000, endAt = 0, running = false, raf = 0;
+  let mode = 'down', swBase = 0, swStartAt = 0, swRunning = false;
   let soundOn = true, audio = null, wake = null, lastBeep = -1, alarmNodes = [], alarmOut = null, dirty = false;
 
   const p2 = n => String(n).padStart(2, '0');
   const split = sec => [Math.floor(sec / 3600), Math.floor(sec % 3600 / 60), sec % 60];
 
+  const swElapsed = () => swRunning ? swBase + (Date.now() - swStartAt) : swBase;
+  function paintUp() {
+    const ms = Math.min(swElapsed(), MAX_SEC * 1000), parts = split(Math.floor(ms / 1000));
+    inputs.forEach((el, i) => { el.value = p2(parts[i]); });
+    fill.style.width = (ms % 60000 / 600).toFixed(2) + '%';   // 進度條每分鐘跑滿一次
+    clock.classList.remove('last-ten'); fill.classList.remove('last-ten', 'last-min');
+    document.title = ms > 0 ? `${parts.map(p2).join(':')} · 課堂計時器` : '課堂計時器';
+  }
   function paint() {
+    if (mode === 'up') return paintUp();
     const parts = split(Math.ceil(remaining / 1000));
     inputs.forEach((el, i) => { if (document.activeElement !== el) el.value = p2(parts[i]); });
     fill.style.width = (total ? remaining / total * 100 : 0).toFixed(2) + '%';
@@ -302,7 +327,9 @@ body.fs .credit { display: none; }
 
   /* ---------- 計時 ---------- */
   function setButtons(state) {
-    const map = { idle: ['開始', '重設'], running: ['暫停', '取消'], paused: ['繼續', '取消'], done: ['再一次', '停止'] };
+    const map = mode === 'up'
+      ? { idle: ['開始', '重設'], running: ['暫停', '重設'], paused: ['繼續', '重設'] }
+      : { idle: ['開始', '重設'], running: ['暫停', '取消'], paused: ['繼續', '取消'], done: ['再一次', '停止'] };
     [startBtn.textContent, resetBtn.textContent] = map[state];
   }
   function tick() {
@@ -310,13 +337,13 @@ body.fs .credit { display: none; }
     const s = Math.ceil(remaining / 1000);
     if (s <= 3 && s >= 1 && s !== lastBeep) { lastBeep = s; tick3(); }
     paint();
-    if (remaining <= 0) return finish();
+    if (remaining <= 0) return cdFinish();
     raf = requestAnimationFrame(tick);
   }
   async function lockScreen() { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} }
   function unlockScreen() { try { wake?.release(); } catch (e) {} wake = null; }
 
-  function start() {
+  function cdStart() {
     stopAlarm();
     commitInputs();
     if (remaining <= 0) { remaining = total; document.body.classList.remove('done'); }
@@ -329,7 +356,7 @@ body.fs .credit { display: none; }
     setButtons('running'); status.textContent = '';
     lockScreen(); tick();
   }
-  function pause() {
+  function cdPause() {
     running = false; cancelAnimationFrame(raf);
     remaining = Math.max(0, endAt - Date.now());
     inputs.forEach(el => el.readOnly = false);
@@ -337,14 +364,14 @@ body.fs .credit { display: none; }
     setButtons('paused'); status.textContent = '已暫停';
     unlockScreen(); paint();
   }
-  function finish() {
+  function cdFinish() {
     running = false; remaining = 0;
     inputs.forEach(el => el.readOnly = false);
     document.body.classList.remove('running'); document.body.classList.add('done');
     setButtons('done'); status.textContent = '時間到！';
     playTune(tune, 10, false); unlockScreen(); paint();
   }
-  function reset() {
+  function cdReset() {
     stopAlarm();
     running = false; cancelAnimationFrame(raf); remaining = total;
     inputs.forEach(el => el.readOnly = false);
@@ -352,7 +379,38 @@ body.fs .credit { display: none; }
     setButtons('idle'); status.textContent = '';
     unlockScreen(); paint();
   }
-  const toggle = () => running ? pause() : start();
+
+  /* ---------- 正計時（碼錶） ---------- */
+  function swTick() {
+    if (swElapsed() >= MAX_SEC * 1000) { swPause(); swBase = MAX_SEC * 1000; status.textContent = '已達上限 99:59:59'; paintUp(); return; }
+    paintUp();
+    raf = requestAnimationFrame(swTick);
+  }
+  function swStart() {
+    if (swElapsed() >= MAX_SEC * 1000) return;
+    document.activeElement?.blur?.();
+    swRunning = true; swStartAt = Date.now();
+    document.body.classList.add('running');
+    setButtons('running'); status.textContent = '';
+    lockScreen(); swTick();
+  }
+  function swPause() {
+    swBase = swElapsed(); swRunning = false; cancelAnimationFrame(raf);
+    document.body.classList.remove('running');
+    setButtons('paused'); status.textContent = '已暫停';
+    unlockScreen(); paintUp();
+  }
+  function swReset() {
+    swRunning = false; swBase = 0; cancelAnimationFrame(raf);
+    document.body.classList.remove('running');
+    setButtons('idle'); status.textContent = '';
+    unlockScreen(); paintUp();
+  }
+
+  /* ---------- 依模式分派 ---------- */
+  const start = () => mode === 'up' ? swStart() : cdStart();
+  const reset = () => mode === 'up' ? swReset() : cdReset();
+  const toggle = () => mode === 'up' ? (swRunning ? swPause() : swStart()) : (running ? cdPause() : cdStart());
 
   function setTime(sec, presetM) {
     sec = Math.min(MAX_SEC, Math.max(0, Math.round(sec)));
@@ -368,7 +426,7 @@ body.fs .credit { display: none; }
     setTime(h * 3600 + m * 60 + s, null);
   }
   function bump(u, d) {
-    if (running) return;
+    if (running || mode === 'up') return;
     const v = readInputs();
     v[u] = (v[u] + d + MAX[u] + 1) % (MAX[u] + 1);
     inputs[u].value = p2(v[u]); dirty = false;
@@ -392,7 +450,7 @@ body.fs .credit { display: none; }
 
   /* ---------- 數字輸入 ---------- */
   inputs.forEach((el, i) => {
-    el.addEventListener('focus', () => { if (!running) setTimeout(() => el.select(), 0); });
+    el.addEventListener('focus', () => { if (!running && mode === 'down') setTimeout(() => el.select(), 0); });
     el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(-2); dirty = true; });
     el.addEventListener('blur', commitInputs);
     el.addEventListener('keydown', e => {
@@ -452,9 +510,33 @@ body.fs .credit { display: none; }
   });
 
   const label = $('label');
+  const LABEL = { down: '倒數計時器', up: '計時器' }, LKEY = { down: 'cd-title', up: 'cd-title-up' };
+  function loadLabel() {
+    let v = null; try { v = localStorage.getItem(LKEY[mode]); } catch (e) {}
+    label.value = v !== null ? v : LABEL[mode];
+  }
   label.addEventListener('keydown', e => { if (e.key === 'Enter') label.blur(); });
-  label.addEventListener('change', () => { try { localStorage.setItem('cd-title', label.value); } catch (e) {} });
-  try { const l = localStorage.getItem('cd-title'); if (l !== null) label.value = l; } catch (e) {}
+  label.addEventListener('change', () => { try { localStorage.setItem(LKEY[mode], label.value); } catch (e) {} });
+  loadLabel();
+
+  function setMode(m) {
+    if (m === mode) return;
+    if (mode === 'down') { stopAlarm(); if (running) cdPause(); if (remaining <= 0) cdReset(); }
+    else if (swRunning) swPause();
+    mode = m;
+    document.body.classList.toggle('mode-up', m === 'up');
+    document.querySelectorAll('.seg-btn').forEach(b => {
+      const on = b.dataset.mode === m;
+      b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
+    });
+    inputs.forEach(el => { el.readOnly = m === 'up'; el.tabIndex = m === 'up' ? -1 : 0; });
+    loadLabel();
+    const paused = m === 'up' ? swBase > 0 : (remaining > 0 && remaining < total);
+    setButtons(paused ? 'paused' : 'idle');
+    status.textContent = paused ? '已暫停' : '';
+    paint();
+  }
+  document.querySelectorAll('.seg-btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
@@ -462,10 +544,11 @@ body.fs .credit { display: none; }
     else if (e.code === 'Space' || e.key === 'Enter') { if (e.target.tagName === 'BUTTON' && e.key === 'Enter') return; e.preventDefault(); toggle(); }
     else if (e.key === 'r' || e.key === 'R') reset();
     else if (e.key === 'f' || e.key === 'F') fullscreen();
-    else if (e.key === 'ArrowUp' && running) { e.preventDefault(); addMinute(1); }
-    else if (e.key === 'ArrowDown' && running) { e.preventDefault(); addMinute(-1); }
+    else if (e.key === 't' || e.key === 'T') setMode(mode === 'up' ? 'down' : 'up');
+    else if (e.key === 'ArrowUp' && running && mode === 'down') { e.preventDefault(); addMinute(1); }
+    else if (e.key === 'ArrowDown' && running && mode === 'down') { e.preventDefault(); addMinute(-1); }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && running) lockScreen(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (running || swRunning)) lockScreen(); });
 
   paint();
 })();
