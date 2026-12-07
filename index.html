@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="課堂用的倒數計時器與碼錶，可設定時分秒、切換背景顏色與結束音效。">
-<title>課堂倒數計時器</title>
+<title>倒數計時器</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
@@ -297,7 +297,7 @@ body.fs .credit { display: none; }
     inputs.forEach((el, i) => { el.value = p2(parts[i]); });
     fill.style.width = (ms % 60000 / 600).toFixed(2) + '%';   // 進度條每分鐘跑滿一次
     clock.classList.remove('last-ten'); fill.classList.remove('last-ten', 'last-min');
-    document.title = ms > 0 ? `${parts.map(p2).join(':')} · 課堂計時器` : '課堂計時器';
+    document.title = ms > 0 ? `${parts.map(p2).join(':')} · 倒數計時器` : '倒數計時器';
   }
   function paint() {
     if (mode === 'up') return paintUp();
@@ -309,7 +309,7 @@ body.fs .credit { display: none; }
     const ten = active && s <= 10, min = active && s <= 60 && !ten;
     clock.classList.toggle('last-ten', ten);
     fill.classList.toggle('last-ten', ten); fill.classList.toggle('last-min', min);
-    document.title = active ? `${parts.map(p2).join(':')} · 課堂倒數計時器` : '課堂倒數計時器';
+    document.title = active ? `${parts.map(p2).join(':')} · 倒數計時器` : '倒數計時器';
   }
 
   /* ---------- 聲音：簡單的電子提示音 ---------- */
@@ -527,7 +527,7 @@ body.fs .credit { display: none; }
     status.textContent = over ? `已超時 ${mmss(e - last)}`
       : (!bRunning && ms === 0) ? ''
       : next ? `${bRunning ? '' : '已暫停 · '}距離第 ${next.i + 1} 響 ${mmss(next.s - e)}` : '';
-    document.title = ms > 0 ? `${parts.map(p2).join(':')} · 響鈴計時` : '響鈴計時';
+    document.title = ms > 0 ? `${parts.map(p2).join(':')} · 倒數計時器` : '倒數計時器';
   }
   function bTick() {
     clearTimeout(bTimer);
