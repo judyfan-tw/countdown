@@ -80,7 +80,23 @@ body:not(.mode-bell) .tk { display: none; }
 .bpill.done { background: currentColor; }
 .bpill.done .bt, .bpill.done .dots { color: var(--pill-on); }
 .dots { display: inline-flex; gap: 3px; padding: 6px 2px; cursor: pointer; border: 0; background: none; color: inherit; }
-.dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.dots svg { width: 17px; height: 17px; display: block; }
+.dots { gap: 1px; }
+body.fs .dots svg { width: 22px; height: 22px; }
+/* 三個膠囊等寬（以三個鈴鐺那個為準），內容置中 */
+.bpills { display: grid; grid-template-columns: repeat(3, 150px); justify-content: center; }
+.bpill { justify-content: center; }
+body.fs .bpills { grid-template-columns: repeat(3, clamp(150px, 13vw, 220px)); }
+.btn { white-space: nowrap; }
+@media (max-width: 440px) {
+  .bpills { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 340px; margin-inline: auto; }
+  .bpill { padding: 4px; gap: 5px; font-size: 16px; }
+  .dots svg { width: 13px; height: 13px; }
+  .dots { gap: 0; }
+  .actions { gap: 6px; }
+  .btn { padding-inline: 8px; font-size: 15px; }
+  .btn.ring { flex: 0 0 44px; }
+}
 .bt { display: flex; align-items: center; }
 .bt input { width: 1.3em; font: inherit; color: inherit; text-align: center; background: transparent; border: 0; padding: 0; border-radius: 4px; -moz-appearance: textfield; }
 .bt input::-webkit-outer-spin-button, .bt input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -264,6 +280,16 @@ body.fs .credit { display: none; }
         <button class="chip skin" data-s="white"><span class="sw" style="background:#FFFFFF"></span>白色</button>
         <button class="chip skin" data-s="gray"><span class="sw" style="background:#2B2D31"></span>深灰</button>
         <button class="chip skin" data-s="black"><span class="sw" style="background:#000000"></span>黑色</button>
+      </div>
+      <div class="row only-bell" id="bsounds">
+        <span class="rname">響鈴聲音</span>
+        <button class="chip bsnd" data-k="bell">桌鈴<span class="play">▶</span></button>
+        <button class="chip bsnd" data-k="marimba">木琴<span class="play">▶</span></button>
+        <button class="chip bsnd" data-k="glock">鐵琴<span class="play">▶</span></button>
+        <button class="chip bsnd" data-k="chime">電子提示音<span class="play">▶</span></button>
+        <button class="chip bsnd" data-k="bowl">頌缽<span class="play">▶</span></button>
+        <button class="chip bsnd" data-k="arp">上行三音<span class="play">▶</span></button>
+        <button class="chip bsnd" data-k="dingdong">叮咚<span class="play">▶</span></button>
       </div>
       <div class="row">
         <span class="rname">其他</span>
@@ -451,27 +477,70 @@ body.fs .credit { display: none; }
   }
 
   /* ---------- 響鈴計時：正數計時，到三個時間點分別響 1／2／3 聲 ---------- */
-  // 合成桌鈴：10 個泛音，頻率與衰減依實際桌鈴量測重建（不含任何錄音）
+  // 桌鈴：10 個泛音，頻率與衰減依實際桌鈴量測重建（不含任何錄音）
   const PARTS = [[1793, [[0, -25], [0.08, -18], [0.3, -17], [1.0, -24], [1.6, -34]]], [1830, [[0, -25], [0.08, -18], [0.3, -18], [1.0, -27], [1.6, -39]]], [4402, [[0, -2], [0.3, -3], [0.6, -12], [1.0, -25], [1.6, -45]]], [6195, [[0, -48], [1.0, -78]]], [6232, [[0, -45], [1.0, -75]]], [7783, [[0, -4], [0.1, -5], [0.3, -11], [0.6, -27], [1.0, -50], [1.6, -80]]], [7829, [[0, -16], [0.1, -17], [0.3, -23], [0.6, -39], [1.0, -62]]], [11997, [[0, -6], [0.1, -14], [0.3, -40], [0.6, -70]]], [16956, [[0, -4], [0.1, -25], [0.3, -73]]], [16996, [[0, 0], [0.1, -21], [0.3, -69]]]];
-  let curDing = null;
-  function ding(t) {
-    if (curDing) { try { curDing.g.gain.setTargetAtTime(0, t, .004); curDing.os.forEach(o => o.stop(t + .03)); } catch (e) {} }
-    const g = audio.createGain(); g.gain.value = .2; g.connect(audio.destination); const os = [];
-    const db = d => Math.max(1e-5, Math.pow(10, d / 20));
-    PARTS.forEach(([f, pts]) => {
-      const o = audio.createOscillator(), a = audio.createGain();
-      o.frequency.value = f * (1 + (Math.random() - .5) * .002);
-      a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(db(pts[0][1]), t + .0015);
-      for (let i = 1; i < pts.length; i++) a.gain.exponentialRampToValueAtTime(db(pts[i][1]), t + pts[i][0]);
-      const lt = pts[pts.length - 1][0]; a.gain.exponentialRampToValueAtTime(1e-5, t + lt + .8);
-      o.connect(a).connect(g); o.start(t); o.stop(t + lt + .85); os.push(o);
-    });
-    curDing = { g, os };
+  // 其他響鈴聲音（皆為即時合成）：每種一個「敲一下」的函式，gap 是連響間隔
+  let bOut = null, curDing = null;
+  function bellOut() {
+    if (bOut) return bOut;
+    const comp = audio.createDynamicsCompressor(); comp.threshold.value = -8; comp.ratio.value = 4; comp.connect(audio.destination);
+    bOut = audio.createGain(); bOut.gain.value = .9; bOut.connect(comp); return bOut;
   }
-  function ringN(n, force) {
+  const dB = d => Math.max(1e-5, Math.pow(10, d / 20));
+  function partial(f, amp, dur, t, attack = .002) {
+    const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + attack); g.gain.exponentialRampToValueAtTime(1e-4, t + dur);
+    o.connect(g).connect(bellOut()); o.start(t); o.stop(t + dur + .05);
+  }
+  function noiseHit(t, freq, q, amp, dur) {
+    const n = Math.floor(audio.sampleRate * dur), b = audio.createBuffer(1, n, audio.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+    const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = amp;
+    s.connect(f).connect(g).connect(bellOut()); s.start(t);
+  }
+  const BSOUND = {
+    bell: { gap: .245, hit(t) {
+      if (curDing) { try { curDing.g.gain.setTargetAtTime(0, t, .004); curDing.os.forEach(o => o.stop(t + .03)); } catch (e) {} }
+      const g = audio.createGain(); g.gain.value = .2; g.connect(bellOut()); const os = [];
+      PARTS.forEach(([f, pts]) => {
+        const o = audio.createOscillator(), a = audio.createGain();
+        o.frequency.value = f * (1 + (Math.random() - .5) * .002);
+        a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(dB(pts[0][1]), t + .0015);
+        for (let i = 1; i < pts.length; i++) a.gain.exponentialRampToValueAtTime(dB(pts[i][1]), t + pts[i][0]);
+        const lt = pts[pts.length - 1][0]; a.gain.exponentialRampToValueAtTime(1e-5, t + lt + .8);
+        o.connect(a).connect(g); o.start(t); o.stop(t + lt + .85); os.push(o);
+      });
+      curDing = { g, os };
+    } },
+    marimba: { gap: .26, hit(t) { const f = 880; partial(f, .5, 1.1, t, .003); partial(f * 4, .16, .18, t); partial(f * 9.2, .05, .05, t); noiseHit(t, 1800, 1, .06, .02); } },
+    glock: { gap: .24, hit(t) { const f = 1568; partial(f, .4, 1.4, t, .001); partial(f * 2.76, .12, .45, t, .001); partial(f * 5.4, .06, .16, t, .001); partial(f * 8.9, .03, .06, t, .001); } },
+    chime: { gap: .22, hit(t) {
+      [[1318.5, .34], [2637, .07]].forEach(([f, a]) => {
+        const o = audio.createOscillator(), e = audio.createGain(); o.frequency.value = f;
+        e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(a, t + .008); e.gain.setValueAtTime(a, t + .09); e.gain.exponentialRampToValueAtTime(1e-4, t + .32);
+        o.connect(e).connect(bellOut()); o.start(t); o.stop(t + .36);
+      });
+    } },
+    bowl: { gap: .7, hit(t) { const f = 392; [[1, .34, 4.5, .9], [2.71, .16, 3, 1.6], [5.1, .06, 1.6, 2.2], [8.3, .02, .7, 3]].forEach(([r, a, d, beat]) => { partial(f * r - beat / 2, a / 2, d, t, .012); partial(f * r + beat / 2, a / 2, d, t, .012); }); } },
+    // 上行三音：第 n 響 = n 個音往上爬
+    arp: { gap: .18, hit(t, i) { const f = [1046.5, 1318.5, 1568][i] || 2093; partial(f, .36, .9, t); partial(f * 2.76, .09, .3, t, .001); partial(f * 5.4, .03, .1, t, .001); } },
+    dingdong: { gap: .75, hit(t) { [[659.3, 0], [523.3, .34]].forEach(([f, dt]) => { partial(f, .46, 1.3, t + dt, .003); partial(f * 2, .1, .6, t + dt); partial(f * 3, .04, .3, t + dt); }); } },
+  };
+  let bSound = 'bell';
+  try { const k = localStorage.getItem('cd-bell-sound'); if (BSOUND[k]) bSound = k; } catch (e) {}
+  function ringN(n, force, key = bSound) {
     if (!soundOn && !force) return;
-    try { ensureAudio(); const t = audio.currentTime + .02; for (let i = 0; i < n; i++) ding(t + i * .245); } catch (e) {}
+    try { ensureAudio(); const S = BSOUND[key], t = audio.currentTime + .03; for (let i = 0; i < n; i++) S.hit(t + i * S.gap, i); } catch (e) {}
   }
+  const markBSound = () => document.querySelectorAll('.bsnd').forEach(b => b.classList.toggle('on', b.dataset.k === bSound));
+  markBSound();
+  $('bsounds').addEventListener('click', e => {
+    const b = e.target.closest('.bsnd'); if (!b) return;
+    bSound = b.dataset.k; markBSound();
+    try { localStorage.setItem('cd-bell-sound', bSound); } catch (err) {}
+    ringN(3, true);
+  });
 
   const BCOL = ['var(--b1)', 'var(--b2)', 'var(--b3)'];           // 頁面上（時間軸、膠囊）
   const BDIG = ['#3DDC84', '#FFD23F', '#FF4545'];                  // 黑色數字框裡
@@ -485,7 +554,7 @@ body.fs .credit { display: none; }
   function renderBells() {
     pills.innerHTML = bells.map((s, i) => `
       <span class="bpill" id="bp${i}" style="color:${BCOL[i]}">
-        <button class="dots" data-n="${i + 1}" aria-label="試聽第 ${i + 1} 響">${'<i></i>'.repeat(i + 1)}</button>
+        <button class="dots" data-n="${i + 1}" aria-label="試聽第 ${i + 1} 響">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V10.5a6 6 0 0 1 12 0V16l1.6 2H4.4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M12 3v1.5"/></svg>'.repeat(i + 1)}</button>
         <span class="bt"><input id="bm${i}" type="number" inputmode="numeric" min="0" max="599" value="${p2(Math.floor(s / 60))}" aria-label="第 ${i + 1} 響（分）">:<input id="bs${i}" type="number" inputmode="numeric" min="0" max="59" value="${p2(s % 60)}" aria-label="第 ${i + 1} 響（秒）"></span>
       </span>`).join('');
     track.querySelectorAll('.tk').forEach(n => n.remove());
